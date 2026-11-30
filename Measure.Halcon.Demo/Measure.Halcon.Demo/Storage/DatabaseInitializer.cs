@@ -17,7 +17,7 @@ namespace Measure.Halcon.Demo.Storage
     public class DatabaseInitializer
     {
         /// <summary>程序期望的库结构版本；每新增一个迁移脚本就 +1。</summary>
-        private int _targetVersion = 0;
+        private int _targetVersion = 1;
 
         /// <summary>判断这个错误值不值得再试一次</summary>
         private bool IsRetryableError(int number)
@@ -152,7 +152,7 @@ namespace Measure.Halcon.Demo.Storage
             }
 
 
-            return OperationResult.CreateFailResult("数据库版本异常");
+            return OperationResult.CreateFailResult("软件版本低于数据允许操作最低版本禁止启动");
 
         }
 

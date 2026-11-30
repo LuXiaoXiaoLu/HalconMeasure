@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace Measure.Halcon.Demo
 {
-    internal class MeasureInfo:IResultInfo
+    public class MeasureInfo:IResultInfo
     {
         public MeasureInfo(bool isOk, double diameterMm, double rowCenter, double colCenter, string workpieceId)
         {

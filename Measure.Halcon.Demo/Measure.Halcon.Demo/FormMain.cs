@@ -3,6 +3,7 @@ using Measure.Halcon.Demo.Engine;
 using Measure.Halcon.Demo.Helper;
 using Measure.Halcon.Demo.Storage;
 using Measure.Halcon.Demo.Trigger;
+using Microsoft.Identity.Client.Extensions.Msal;
 using Microsoft.IdentityModel.Logging;
 using Serilog;
 using System;
@@ -52,7 +53,7 @@ namespace Measure.Halcon.Demo
             engine = new RunEngine(log);
             //触发信息队列
             triggerQueue = new BlockingCollection<TriggerInfo>(5);
-            listener =new  SocketHeler( new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp),log,triggerQueue,()=>engine!=null && engine.State==EngineState.Running);
+            listener = new SocketHeler(new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp), log, triggerQueue, () => engine != null && engine.State == EngineState.Running);
             log.Result(listener.StartSockeServer());
             // 程序级状态配置：必须在 log 之后、LoadModelList 之前初始化，
             // 因为 LoadModelList 里要读 appSettings.LastModelName，且 Load 的失败要写日志
@@ -110,7 +111,7 @@ namespace Measure.Halcon.Demo
 
         }
 
-   
+
 
         //触发队列
         private readonly BlockingCollection<TriggerInfo> triggerQueue;
@@ -138,7 +139,7 @@ namespace Measure.Halcon.Demo
 
         //连续采图线程
         private Task grabTask = Task.CompletedTask;
-      
+
         //上一次打开连续查找模板图片文件夹地址
         string lastFindPath = "E:\\code\\Csharp\\Measure\\testdata\\连接件";
         //上一次保存参数文件夹地址
@@ -162,6 +163,8 @@ namespace Measure.Halcon.Demo
 
         private SocketHeler listener;
 
+        private SqlStorage sqlStorage;
+
         private CameraImageSource cameraImageSource;
         public void InitialParams()
         {
@@ -177,7 +180,7 @@ namespace Measure.Halcon.Demo
 
         }
 
-       
+
 
         /// <summary>
         /// 把界面上的数值参数与参数对象双向绑定：
@@ -321,7 +324,7 @@ namespace Measure.Halcon.Demo
 
         private void btn_OneShot_Click(object sender, EventArgs e)
         {
-            var result = cameraImageSource.GrabImage( out HImage);
+            var result = cameraImageSource.GrabImage(out HImage);
             halconHelper.DisplayImage(HImage, HwindowHandle);
             log.Result(result);
 
@@ -532,12 +535,13 @@ namespace Measure.Halcon.Demo
                         return;
                     }
                     var source = new FileImageSource(files);
-                    ITriggerSource triggerSource= new PlcTriggerSource(triggerQueue);
-                    bool engineStartResult = engine.Start(FlowFind, 
+                    ITriggerSource triggerSource = new PlcTriggerSource(triggerQueue);
+                    bool engineStartResult = engine.Start(FlowFind,
                           triggerSource,
                           source,
                           ProcessFind,
-                          (r,trig) => { 
+                          (r, trig) =>
+                          {
                               log.Fail(r);
                               FindInfo md = (r as OperationResult<FindInfo>)?.Data;
                               if (md == null)
@@ -545,9 +549,9 @@ namespace Measure.Halcon.Demo
                                   log.Warn("查找结果为空，丢弃该帧：" + trig.WorkpieceId);
                                   return;
                               }
-                              md.WorkpieceId= trig.WorkpieceId;
+                              md.WorkpieceId = trig.WorkpieceId;
                               listener.SendData(md);
-                            
+
                           });
 
                     if (!engineStartResult)
@@ -701,17 +705,17 @@ namespace Measure.Halcon.Demo
                 // 第 3 步：判断直径
                 double distance = circleParams.scale * hv_Radius * 2;
                 HOperatorSet.DispObj(hImage, hWindowHandle);
-               
+
                 MeasureInfo measureInfo = new MeasureInfo
                 {
                     ColCenter = hv_ColCenter,
                     RowCenter = hv_RowCenter,
                     DiameterMm = distance
                 };
-               
+
                 if (distance < circleParams.circle_Dis_Min || distance > circleParams.circle_Dis_Max)
                 {
-                  
+
                     halconHelper.disp_message(hWindowHandle, "测量结果：NG " + distance, "window", 35, 20, "red", "false");
                     measureInfo.IsOk = false;
                     return OperationResult<MeasureInfo>.CreateSuccessResult(measureInfo);   // 无异常 → Warn
@@ -883,7 +887,7 @@ namespace Measure.Halcon.Demo
         }
 
 
-      
+
 
         private void saveModel_Click(object sender, EventArgs e)
         {
@@ -1003,17 +1007,20 @@ namespace Measure.Halcon.Demo
                            triggerSource,
                            imageSource,
                            ProcessMeasure,
-                           (r,trig) => {
-                               log.Fail(r);
-                               MeasureInfo md = (r as OperationResult<MeasureInfo>)?.Data;
-                               if (md == null)
-                               {
-                                   log.Warn("结果为空，丢弃该帧：" + trig.WorkpieceId);
-                                   return;
-                               }
-                               md.WorkpieceId = trig.WorkpieceId;
-                               listener.SendData(md);
-                           }
+                            (r, trig) =>
+                            {
+                                log.Fail(r);
+                                MeasureInfo md = (r as OperationResult<MeasureInfo>)?.Data;
+                                if (md == null)
+                                {
+                                    log.Warn("结果为空，丢弃该帧：" + trig.WorkpieceId);
+                                    return;
+                                }
+                                md.WorkpieceId = trig.WorkpieceId;
+
+                                sqlStorage.Storage(md);
+                                listener.SendData(md);
+                            }
                            );
                 }
 
@@ -1028,7 +1035,8 @@ namespace Measure.Halcon.Demo
 
         private void ColseContinuousMeasure()
         {
-            if (engine.State == EngineState.Running) {
+            if (engine.State == EngineState.Running)
+            {
                 engine.Stop(200);
             }
         }
@@ -1054,11 +1062,13 @@ namespace Measure.Halcon.Demo
             DatabaseInitializer databaseInitializer = new DatabaseInitializer();
             OperationResult connResult = await databaseInitializer.EnsureConnectedAsync(onProgress: log.Info);
             log.Result(connResult);
-            if (connResult.IsSuccess) {
-                OperationResult<int> re = await databaseInitializer.GetCurrentVersionAsync();
-                OperationResult checkResult = await databaseInitializer.EnsureUpToDateAsync(re.Data);
-                log.Result(checkResult);
-            }
+
+            OperationResult<int> re = await databaseInitializer.GetCurrentVersionAsync();
+            OperationResult checkResult = await databaseInitializer.EnsureUpToDateAsync(re.Data);
+            log.Result(checkResult);
+            sqlStorage = new SqlStorage(log);
+            log.Result(sqlStorage.StatrSqlStorageTake());
+
         }
     }
 }

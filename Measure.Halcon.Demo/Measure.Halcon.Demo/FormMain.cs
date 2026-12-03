@@ -1,6 +1,7 @@
 ﻿using HalconDotNet;
 using Measure.Halcon.Demo.Engine;
 using Measure.Halcon.Demo.Helper;
+using Measure.Halcon.Demo.OPC_UA;
 using Measure.Halcon.Demo.Storage;
 using Measure.Halcon.Demo.Trigger;
 using Microsoft.Identity.Client.Extensions.Msal;
@@ -166,6 +167,11 @@ namespace Measure.Halcon.Demo
         private SqlStorage sqlStorage;
 
         private CameraImageSource cameraImageSource;
+
+        private OpcUaServer opcUaServer;
+
+        MeasureNodeManager measureNodeManager;
+
         public void InitialParams()
         {
             // 用「枚举名」填 Items（字符串），这样 SelectedItem 能按 "max" 精确选中；
@@ -830,7 +836,7 @@ namespace Measure.Halcon.Demo
             // 到这里才是「确定要关」→ 按顺序收尾
             cleanupDone = true;
 
-
+            opcUaServer.Stop();
 
             engine.Stop(200);
             listener.Stop();
@@ -968,6 +974,7 @@ namespace Measure.Halcon.Demo
                 {
                     ColseContinuousMeasure();
                     but_ContinueMeasure.Text = "连续测量";
+                    opcUaServer.SetDeviceState("SBY");
                     return;
                 }
 
@@ -1001,6 +1008,8 @@ namespace Measure.Halcon.Demo
                         but_ContinueMeasure.Text = "连续测量";
                         return;
                     }
+                    opcUaServer.SetDeviceState("PRD");
+                    
                     IImageSource imageSource = new FileImageSource(files);
                     ITriggerSource triggerSource = new PlcTriggerSource(triggerQueue);
                     bool s = engine.Start(FlowMeasure,
@@ -1068,7 +1077,11 @@ namespace Measure.Halcon.Demo
             log.Result(checkResult);
             sqlStorage = new SqlStorage(log);
             log.Result(sqlStorage.StatrSqlStorageTake());
-
+            DeviceSettings deviceSettings = new DeviceSettings(Path.Combine(Program.DataRoot, "config", "Device.ini"));
+            opcUaServer = new OpcUaServer(deviceSettings, Program.DataRoot, log);
+            OperationResult opcUaResult= await  opcUaServer.StartAsync();
+            log.Result(opcUaResult);
+            
         }
     }
 }

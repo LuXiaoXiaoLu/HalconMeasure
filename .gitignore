@@ -26,3 +26,13 @@ packages/
 
 # 离线缓存（数据库断连时的暂存数据，运行时产生，不入库）
 /Measure.Halcon.Demo/Measure.Halcon.Demo/data/spool/
+
+# OPC UA 证书与私钥（每个环境不同，含私钥，不入库）
+/Measure.Halcon.Demo/Measure.Halcon.Demo/data/own/
+/Measure.Halcon.Demo/Measure.Halcon.Demo/data/trusted/
+
+# 第三方 SDK 参考拷贝（不入库）
+/SDK/
+
+# 临时导出文件
+/tools/*.uap

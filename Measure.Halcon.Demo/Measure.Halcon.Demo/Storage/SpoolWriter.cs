@@ -1,8 +1,9 @@
+using Measure.Halcon.Demo.Helper;
 using System;
+using System.Data;
 using System.Globalization;
 using System.IO;
 using System.Text;
-using Measure.Halcon.Demo.Helper;
 
 namespace Measure.Halcon.Demo.Storage
 {
@@ -49,7 +50,7 @@ namespace Measure.Halcon.Demo.Storage
         {
             _log = log;
             _dir = string.IsNullOrWhiteSpace(spoolDir)
-                ? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data", "spool")
+                ? Path.Combine(Program.DataRoot, "data", "spool")
                 : spoolDir;
         }
 

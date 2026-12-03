@@ -234,6 +234,9 @@
       <DependentUpon>FormMain.cs</DependentUpon>
     </Compile>
     <Compile Include="Helper\SocketHeler.cs" />
+    <Compile Include="OPC UA\MeasureNodeManager.cs" />
+    <Compile Include="OPC UA\MeasureOpcServer.cs" />
+    <Compile Include="OPC UA\OpcUaServer.cs" />
     <Compile Include="params\CircleParams.cs" />
     <Compile Include="Helper\AppSettings.cs" />
     <Compile Include="Helper\DeviceSettings.cs" />
@@ -305,9 +308,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
-  <ItemGroup>
-    <Folder Include="OPC UA\" />
-  </ItemGroup>
+  <ItemGroup />
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <Import Project="..\packages\Serilog.4.4.0\build\Serilog.targets" Condition="Exists('..\packages\Serilog.4.4.0\build\Serilog.targets')" />
   <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">

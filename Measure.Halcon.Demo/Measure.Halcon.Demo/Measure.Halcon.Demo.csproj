@@ -236,6 +236,7 @@
     <Compile Include="FormMain.Designer.cs">
       <DependentUpon>FormMain.cs</DependentUpon>
     </Compile>
+    <Compile Include="Helper\HikCamera.cs" />
     <Compile Include="Helper\SocketHeler.cs" />
     <Compile Include="OPC UA\MeasureNodeManager.cs" />
     <Compile Include="OPC UA\MeasureOpcServer.cs" />

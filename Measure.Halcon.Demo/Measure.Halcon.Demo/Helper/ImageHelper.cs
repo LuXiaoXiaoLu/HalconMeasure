@@ -131,6 +131,8 @@ namespace Measure.Halcon.Demo
             }
         }
 
+        
+
         /// <summary>读取曝光时间（微秒）。读不到返回 0。</summary>
         public double GetExposureTime()
         {

@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 namespace Measure.Halcon.Demo.Engine
 {
     /// <summary>引擎状态。</summary>
-    internal enum EngineState
+    public enum EngineState
     {
         Idle,       // 空闲：没有循环在跑
         Running,    // 运行中
@@ -101,7 +101,7 @@ namespace Measure.Halcon.Demo.Engine
                 while (!token.IsCancellationRequested)
                 {
                     if (!triggerSource.WaitTrigger(token,out TriggerInfo trig)) break;//触发决策
-                    OperationResult garbImageResult = source.GrabImage(out HObject image);
+                    OperationResult garbImageResult = source.GrabImage(out HObject image,token);
                     if (garbImageResult.IsSuccess)
                     {
                         try
@@ -117,6 +117,7 @@ namespace Measure.Halcon.Demo.Engine
                     }
                     else
                     {
+                        if (token.IsCancellationRequested) break;
                         if (report!=null)
                         {
                             report(garbImageResult, trig);

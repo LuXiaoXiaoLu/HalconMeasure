@@ -1,11 +1,13 @@
 ﻿using HalconDotNet;
 using Measure.Halcon.Demo;
 using Measure.Halcon.Demo.Engine;
+using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 
@@ -30,8 +32,11 @@ internal class FileImageSource : IImageSource
     public int IntervalMs { get { return 0; } }
     public bool StopOnError { get { return false; } }     // 坏一张继续
 
-    public OperationResult GrabImage(out HObject image)
+    public OperationResult GrabImage(out HObject image, CancellationToken token)
     {
+        if (token.IsCancellationRequested) {
+            image=null;
+            return OperationResult.CreateSuccessResult("关闭读取图像"); }
         image = null;
         if (files == null || files.Length == 0)
             return OperationResult.CreateFailResult("文件源为空");

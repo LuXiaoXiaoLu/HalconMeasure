@@ -63,7 +63,9 @@ namespace Measure.Halcon.Demo
             this.FormClosed += FormMain_FormClosed;
             this.FormClosing += FormMain_FormClosing;
             log.Result(LoadModelList());
-            cameraImageSource = new CameraImageSource(imageHelper);
+            hikCamera = new HikCamera(log);
+            log.Result( hikCamera.OpenCam(0));
+            cameraImageSource = new CameraImageSource(hikCamera);
             this.list_Info.Columns[1].Width = list_Info.Width - this.list_Info.Columns[0].Width - 20;
             var halconInitialresult = halconHelper.HalconInitial(hWindowControl1, out HwindowHandle);
             log.Result(halconInitialresult);
@@ -79,35 +81,35 @@ namespace Measure.Halcon.Demo
                 RefreshBindings(this);   // 参数 → 界面 强制刷新一遍
             }
 
-            if (!imageHelper.IsCameraOpen())
-            {
-                var openCamresult = imageHelper.OpenCam(CamName, "ssss");
-                if (openCamresult.IsSuccess)
-                {
+            //if (!imageHelper.IsCameraOpen())
+            //{
+            //    var openCamresult = imageHelper.OpenCam(CamName, "ssss");
+            //    if (openCamresult.IsSuccess)
+            //    {
 
-                    log.Result(openCamresult);
+            //        log.Result(openCamresult);
 
-                    // 每个参数只读一次，别对相机重复提问
-                    double exposure = imageHelper.GetExposureTime();
-                    double gain = imageHelper.GetGain();
+            //        // 每个参数只读一次，别对相机重复提问
+            //        double exposure = imageHelper.GetExposureTime();
+            //        double gain = imageHelper.GetGain();
 
-                    // 文本框显示真实值（保留小数），它才是"准"的那个
-                    txt_ExposureTime.Text = exposure.ToString("F1");
-                    txt_Gain.Text = gain.ToString("F1");
+            //        // 文本框显示真实值（保留小数），它才是"准"的那个
+            //        txt_ExposureTime.Text = exposure.ToString("F1");
+            //        txt_Gain.Text = gain.ToString("F1");
 
-                    // TrackBar 天生只能表示整数，这里只做近似定位，不改动真实值
-                    tb_ExposureTime.Value = ToTrackBarValue(exposure, tb_ExposureTime);
-                    tb_Gain.Value = ToTrackBarValue(gain, tb_Gain);
+            //        // TrackBar 天生只能表示整数，这里只做近似定位，不改动真实值
+            //        tb_ExposureTime.Value = ToTrackBarValue(exposure, tb_ExposureTime);
+            //        tb_Gain.Value = ToTrackBarValue(gain, tb_Gain);
 
-                    chk_Trigger.Checked = imageHelper.GetTriggerMode();
-                }
-                else
-                {
-                    log.Result(openCamresult);
-                    return;
+            //        chk_Trigger.Checked = imageHelper.GetTriggerMode();
+            //    }
+            //    else
+            //    {
+            //        log.Result(openCamresult);
+            //        return;
 
-                }
-            }
+            //    }
+            //}
 
 
         }
@@ -171,6 +173,8 @@ namespace Measure.Halcon.Demo
         private OpcUaServer opcUaServer;
 
         MeasureNodeManager measureNodeManager;
+
+        private HikCamera   hikCamera;
 
         public void InitialParams()
         {
@@ -330,8 +334,12 @@ namespace Measure.Halcon.Demo
 
         private void btn_OneShot_Click(object sender, EventArgs e)
         {
-            var result = cameraImageSource.GrabImage(out HImage);
-            halconHelper.DisplayImage(HImage, HwindowHandle);
+            if (engine.State != EngineState.Idle) return;
+            var result = hikCamera.GrabOneShot(out HImage,1000);
+            if (result.IsSuccess)
+            {
+                halconHelper.DisplayImage(HImage, HwindowHandle);
+            }
             log.Result(result);
 
         }
@@ -382,45 +390,61 @@ namespace Measure.Halcon.Demo
                 log.Warn("已经在连续采图，勿重复启动");
                 return;
             }
-            if (!imageHelper.IsCameraOpen())
-            {
-                var openCamresult = imageHelper.OpenCam(CamName, "ssss");
-                if (openCamresult.IsSuccess)
-                {
 
-                    log.Result(openCamresult);
-
-
-                    double exposure = imageHelper.GetExposureTime();
-                    double gain = imageHelper.GetGain();
-
-                    // 文本框显示真实值（保留小数），它才是"准"的那个
-                    txt_ExposureTime.Text = exposure.ToString("F1");
-                    txt_Gain.Text = gain.ToString("F1");
-
-                    // TrackBar 天生只能表示整数，这里只做近似定位，不改动真实值
-                    tb_ExposureTime.Value = ToTrackBarValue(exposure, tb_ExposureTime);
-                    tb_Gain.Value = ToTrackBarValue(gain, tb_Gain);
-
-                    chk_Trigger.Checked = imageHelper.GetTriggerMode();
-                }
-                else
-                {
-                    log.Result(openCamresult);
-                    return;
-
-                }
+          var result=  hikCamera.OpenCam(0);
+            if (!result.IsSuccess) {
+                log.Result(result);
+                return;
             }
-
             var source = new CancellationTokenSource();
             grabCts = source;
             CancellationToken token = source.Token;
 
-            grabTask = Task.Factory.StartNew(
-                () => GrabImageThread(token),
-                token,
-                TaskCreationOptions.LongRunning,   // 常驻采集循环：开专用线程，不占线程池
-                TaskScheduler.Default);            // 必须显式 Default，否则 LongRunning 会被忽略
+
+            hikCamera.GrabImage(out HImage, token);
+
+
+
+
+            //if (!imageHelper.IsCameraOpen())
+            //{
+            //    var openCamresult = imageHelper.OpenCam(CamName, "ssss");
+            //    if (openCamresult.IsSuccess)
+            //    {
+
+            //        log.Result(openCamresult);
+
+
+            //        double exposure = imageHelper.GetExposureTime();
+            //        double gain = imageHelper.GetGain();
+
+            //        // 文本框显示真实值（保留小数），它才是"准"的那个
+            //        txt_ExposureTime.Text = exposure.ToString("F1");
+            //        txt_Gain.Text = gain.ToString("F1");
+
+            //        // TrackBar 天生只能表示整数，这里只做近似定位，不改动真实值
+            //        tb_ExposureTime.Value = ToTrackBarValue(exposure, tb_ExposureTime);
+            //        tb_Gain.Value = ToTrackBarValue(gain, tb_Gain);
+
+            //        chk_Trigger.Checked = imageHelper.GetTriggerMode();
+            //    }
+            //    else
+            //    {
+            //        log.Result(openCamresult);
+            //        return;
+
+            //    }
+            //}
+
+            //var source = new CancellationTokenSource();
+            //grabCts = source;
+            //CancellationToken token = source.Token;
+
+            //grabTask = Task.Factory.StartNew(
+            //    () => GrabImageThread(token),
+            //    token,
+            //    TaskCreationOptions.LongRunning,   // 常驻采集循环：开专用线程，不占线程池
+            //    TaskScheduler.Default);            // 必须显式 Default，否则 LongRunning 会被忽略
 
             log.Info("开始连续采图");
 
@@ -841,6 +865,7 @@ namespace Measure.Halcon.Demo
             engine.Stop(200);
             listener.Stop();
             imageHelper.CloseCam();
+            hikCamera.CloseCam();
             log.Info("关机");
         }
 
@@ -990,50 +1015,74 @@ namespace Measure.Halcon.Demo
             but_ContinueMeasure.Text = "停止测量";
 
 
-            using (FolderBrowserDialog folderBrowserDialog = new FolderBrowserDialog())
-            {
-                if (!string.IsNullOrEmpty(lastFindPath))
-                {
-                    folderBrowserDialog.SelectedPath = lastFindPath;
-                }
-                if (folderBrowserDialog.ShowDialog() == DialogResult.OK)
-                {
-                    lastFindPath = folderBrowserDialog.SelectedPath;
-                    string path = folderBrowserDialog.SelectedPath;
-                    FileInfo[] files = new DirectoryInfo(path).GetFiles();
+            opcUaServer.SetDeviceState("PRD");
 
-                    if (files.Length == 0)
+            IImageSource imageSource = new CameraImageSource(hikCamera) ;
+            ITriggerSource triggerSource = new PlcTriggerSource(triggerQueue);
+            bool s = engine.Start(FlowMeasure,
+                   triggerSource,
+                   imageSource,
+                   ProcessMeasure,
+                    (r, trig) =>
                     {
-                        log.Warn("目录里没有图片：" + path);
-                        but_ContinueMeasure.Text = "连续测量";
-                        return;
+                        log.Fail(r);
+                        MeasureInfo md = (r as OperationResult<MeasureInfo>)?.Data;
+                        if (md == null)
+                        {
+                            log.Warn("结果为空，丢弃该帧：" + trig.WorkpieceId);
+                            return;
+                        }
+                        md.WorkpieceId = trig.WorkpieceId;
+
+                        sqlStorage.Storage(md);
+                        listener.SendData(md);
                     }
-                    opcUaServer.SetDeviceState("PRD");
+                   );
+
+            //using (FolderBrowserDialog folderBrowserDialog = new FolderBrowserDialog())
+            //{
+            //    if (!string.IsNullOrEmpty(lastFindPath))
+            //    {
+            //        folderBrowserDialog.SelectedPath = lastFindPath;
+            //    }
+            //    if (folderBrowserDialog.ShowDialog() == DialogResult.OK)
+            //    {
+            //        lastFindPath = folderBrowserDialog.SelectedPath;
+            //        string path = folderBrowserDialog.SelectedPath;
+            //        FileInfo[] files = new DirectoryInfo(path).GetFiles();
+
+            //        if (files.Length == 0)
+            //        {
+            //            log.Warn("目录里没有图片：" + path);
+            //            but_ContinueMeasure.Text = "连续测量";
+            //            return;
+            //        }
+            //        opcUaServer.SetDeviceState("PRD");
                     
-                    IImageSource imageSource = new FileImageSource(files);
-                    ITriggerSource triggerSource = new PlcTriggerSource(triggerQueue);
-                    bool s = engine.Start(FlowMeasure,
-                           triggerSource,
-                           imageSource,
-                           ProcessMeasure,
-                            (r, trig) =>
-                            {
-                                log.Fail(r);
-                                MeasureInfo md = (r as OperationResult<MeasureInfo>)?.Data;
-                                if (md == null)
-                                {
-                                    log.Warn("结果为空，丢弃该帧：" + trig.WorkpieceId);
-                                    return;
-                                }
-                                md.WorkpieceId = trig.WorkpieceId;
+            //        IImageSource imageSource = new FileImageSource(files);
+            //        ITriggerSource triggerSource = new PlcTriggerSource(triggerQueue);
+            //        bool s = engine.Start(FlowMeasure,
+            //               triggerSource,
+            //               imageSource,
+            //               ProcessMeasure,
+            //                (r, trig) =>
+            //                {
+            //                    log.Fail(r);
+            //                    MeasureInfo md = (r as OperationResult<MeasureInfo>)?.Data;
+            //                    if (md == null)
+            //                    {
+            //                        log.Warn("结果为空，丢弃该帧：" + trig.WorkpieceId);
+            //                        return;
+            //                    }
+            //                    md.WorkpieceId = trig.WorkpieceId;
 
-                                sqlStorage.Storage(md);
-                                listener.SendData(md);
-                            }
-                           );
-                }
+            //                    sqlStorage.Storage(md);
+            //                    listener.SendData(md);
+            //                }
+            //               );
+            //    }
 
-            }
+            //}
         }
         private OperationResult<MeasureInfo> ProcessMeasure(HObject image)
         {

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Measure.Halcon.Demo.Engine
@@ -29,6 +30,6 @@ namespace Measure.Halcon.Demo.Engine
         /// </summary>
         bool StopOnError { get; }
 
-        OperationResult GrabImage(out HObject image);
+        OperationResult GrabImage(out HObject image,CancellationToken token);
     }
 }

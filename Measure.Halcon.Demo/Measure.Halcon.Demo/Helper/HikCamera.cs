@@ -119,6 +119,13 @@ namespace Measure.Halcon.Demo.Helper
 
                 // 默认先设为连续模式（TriggerMode = Off），切触发时再打开
                 _device.Parameters.SetEnumValueByString("TriggerMode", "Off");
+                if (IsVirtualCamera)
+                {
+                    _device.Parameters.SetIntValue("Width", 1392);
+                    _device.Parameters.SetIntValue("Height", 1032);
+                    _device.Parameters.SetEnumValueByString("PixelFormat", "Mono8");
+                }
+
 
                 // 设内部缓存节点数为 5（默认仅 1，处理稍慢就丢帧）
                 _device.StreamGrabber.SetImageNodeNum(5);
@@ -143,8 +150,100 @@ namespace Measure.Halcon.Demo.Helper
 
         }
 
+        public bool IsCameraOpen()
+        {
+            IDevice device = _device;
+            return device != null && device.IsConnected;
+        }
 
+        public double GetExposureTime()
+        {
+            IDevice dev = _device;
+            if (dev == null || !dev.IsConnected) return 0;
+            IFloatValue val;
+            int ret = dev.Parameters.GetFloatValue("ExposureTime", out val);
+            return ret == MvError.MV_OK ? val.CurValue : 0;
+        }
 
+        public OperationResult SetExposureTime(double exposureTime)
+        {
+            IDevice dev = _device;
+            if (dev == null || !dev.IsConnected) return OperationResult.CreateFailResult("相机未打开");
+            dev.Parameters.SetEnumValue("ExposureAuto", 0); // 关自动曝光
+            int ret = dev.Parameters.SetFloatValue("ExposureTime", (float)exposureTime);
+            return ret == MvError.MV_OK
+                ? OperationResult.CreateSuccessResult("设置曝光成功")
+                : OperationResult.CreateFailResult(string.Format("设置曝光失败：0x{0:X8}", ret));
+        }
+
+        public double GetGain()
+        {
+            IDevice dev = _device;
+            if (dev == null || !dev.IsConnected) return 0;
+            IFloatValue val;
+            int ret = dev.Parameters.GetFloatValue("Gain", out val);
+            return ret == MvError.MV_OK ? val.CurValue : 0;
+        }
+
+        public OperationResult SetGain(double gain)
+        {
+            IDevice dev = _device;
+            if (dev == null || !dev.IsConnected) return OperationResult.CreateFailResult("相机未打开");
+            dev.Parameters.SetEnumValue("GainAuto", 0); // 关自动增益
+            int ret = dev.Parameters.SetFloatValue("Gain", (float)gain);
+            return ret == MvError.MV_OK
+                ? OperationResult.CreateSuccessResult("设置增益成功")
+                : OperationResult.CreateFailResult(string.Format("设置增益失败：0x{0:X8}", ret));
+        }
+
+        public bool GetTriggerMode()
+        {
+            IDevice dev = _device;
+            if (dev == null || !dev.IsConnected) return false;
+            IEnumValue val;
+            int ret = dev.Parameters.GetEnumValue("TriggerMode", out val);
+            return ret == MvError.MV_OK
+                && val.CurEnumEntry != null
+                && string.Equals(val.CurEnumEntry.Symbolic, "On", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public OperationResult SetTriggerMode(bool triggerOn, bool useSoftwareTrigger = true)
+        {
+            IDevice dev = _device;
+            if (dev == null || !dev.IsConnected) return OperationResult.CreateFailResult("相机未打开");
+
+            int ret = dev.Parameters.SetEnumValueByString("TriggerMode", triggerOn ? "On" : "Off");
+            if (ret != MvError.MV_OK)
+                return OperationResult.CreateFailResult(string.Format("设置 TriggerMode 失败：0x{0:X8}", ret));
+
+            if (triggerOn)
+            {
+                string source = (useSoftwareTrigger || IsVirtualCamera) ? "Software" : "Line0";
+                ret = dev.Parameters.SetEnumValueByString("TriggerSource", source);
+                if (ret != MvError.MV_OK)
+                    return OperationResult.CreateFailResult(string.Format("设置 TriggerSource({0}) 失败：0x{1:X8}", source, ret));
+
+                if (source == "Line0")
+                {
+                    dev.Parameters.SetEnumValueByString("TriggerActivation", "RisingEdge");
+                }
+            }
+
+            ClearFrameQueue();
+            return OperationResult.CreateSuccessResult(triggerOn ? "已切换为触发模式" : "已切换为连续模式");
+        }
+
+        public OperationResult ExecuteSoftwareTrigger()
+        {
+            IDevice dev = _device;
+            if (dev == null || !dev.IsConnected || !_isGrabbing)
+                return OperationResult.CreateFailResult("软触发失败：相机未打开或未开启取流");
+
+            int ret = dev.Parameters.SetCommandValue("TriggerSoftware");
+            return ret == MvError.MV_OK
+                ? OperationResult.CreateSuccessResult("软触发已下发")
+                : OperationResult.CreateFailResult(string.Format("软触发失败：0x{0:X8}", ret));
+        }
         public OperationResult CloseCam()
         {
             if (_device == null)
@@ -292,7 +391,7 @@ namespace Measure.Halcon.Demo.Helper
         public OperationResult GrabImage(out HObject image, CancellationToken token)
         {
             IDevice dev = _device;
-           
+
             try
             {
                 while (!token.IsCancellationRequested)
@@ -302,11 +401,11 @@ namespace Measure.Halcon.Demo.Helper
                         image = null;
                         return OperationResult.CreateFailResult("相机已断开或已停止取流");
                     }
-                    if ( _frameQueue.TryTake(out image,500,token))
+                    if (_frameQueue.TryTake(out image, 500, token))
                     {
                         return OperationResult.CreateSuccessResult("采图成功");
                     }
-                    
+
                 }
                 image = null;
                 return OperationResult.CreateFailResult("采图停止");
@@ -323,7 +422,7 @@ namespace Measure.Halcon.Demo.Helper
             }
         }
 
-        public OperationResult GrabOneShot(out HObject image,int timeoutMs = 1000)
+        public OperationResult GrabOneShot(out HObject image, int timeoutMs = 1000)
         {
             image = null;
             IDevice dev = _device;
@@ -331,9 +430,11 @@ namespace Measure.Halcon.Demo.Helper
                 return OperationResult.CreateFailResult("单帧采图失败：相机未打开或未开启取流");
             ClearFrameQueue();
 
-            if (_frameQueue.TryTake(out image, timeoutMs)){
-                if (!ImageHelper.IsObjectValid(image)) { 
-                    if(image != null)
+            if (_frameQueue.TryTake(out image, timeoutMs))
+            {
+                if (!ImageHelper.IsObjectValid(image))
+                {
+                    if (image != null)
                     {
                         image.Dispose();
                         image = null;

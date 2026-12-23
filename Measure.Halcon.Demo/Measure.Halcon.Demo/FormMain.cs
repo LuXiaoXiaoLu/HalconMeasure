@@ -64,7 +64,12 @@ namespace Measure.Halcon.Demo
             this.FormClosing += FormMain_FormClosing;
             log.Result(LoadModelList());
             hikCamera = new HikCamera(log);
-            log.Result( hikCamera.OpenCam(0));
+            var openCamResult = hikCamera.OpenCam(0);
+            log.Result(openCamResult);
+            if (openCamResult.IsSuccess)
+            {
+                SyncCameraParamsToUi();
+            }
             cameraImageSource = new CameraImageSource(hikCamera);
             this.list_Info.Columns[1].Width = list_Info.Width - this.list_Info.Columns[0].Width - 20;
             var halconInitialresult = halconHelper.HalconInitial(hWindowControl1, out HwindowHandle);
@@ -80,36 +85,6 @@ namespace Measure.Halcon.Demo
             {
                 RefreshBindings(this);   // 参数 → 界面 强制刷新一遍
             }
-
-            //if (!imageHelper.IsCameraOpen())
-            //{
-            //    var openCamresult = imageHelper.OpenCam(CamName, "ssss");
-            //    if (openCamresult.IsSuccess)
-            //    {
-
-            //        log.Result(openCamresult);
-
-            //        // 每个参数只读一次，别对相机重复提问
-            //        double exposure = imageHelper.GetExposureTime();
-            //        double gain = imageHelper.GetGain();
-
-            //        // 文本框显示真实值（保留小数），它才是"准"的那个
-            //        txt_ExposureTime.Text = exposure.ToString("F1");
-            //        txt_Gain.Text = gain.ToString("F1");
-
-            //        // TrackBar 天生只能表示整数，这里只做近似定位，不改动真实值
-            //        tb_ExposureTime.Value = ToTrackBarValue(exposure, tb_ExposureTime);
-            //        tb_Gain.Value = ToTrackBarValue(gain, tb_Gain);
-
-            //        chk_Trigger.Checked = imageHelper.GetTriggerMode();
-            //    }
-            //    else
-            //    {
-            //        log.Result(openCamresult);
-            //        return;
-
-            //    }
-            //}
 
 
         }
@@ -335,6 +310,11 @@ namespace Measure.Halcon.Demo
         private void btn_OneShot_Click(object sender, EventArgs e)
         {
             if (engine.State != EngineState.Idle) return;
+            if (HalconHelper.IsObjectValid(HImage))
+            {
+                HImage.Dispose();
+                HImage = null;
+            }
             var result = hikCamera.GrabOneShot(out HImage,1000);
             if (result.IsSuccess)
             {
@@ -349,16 +329,44 @@ namespace Measure.Halcon.Demo
 
         }
 
+        private bool _syncingCameraUi;
+
+        private void SyncCameraParamsToUi()
+        {
+            if (hikCamera == null || !hikCamera.IsCameraOpen()) return;
+
+            _syncingCameraUi = true;
+            try
+            {
+                double exposure = hikCamera.GetExposureTime();
+                double gain = hikCamera.GetGain();
+
+                txt_ExposureTime.Text = exposure.ToString("F1");
+                txt_Gain.Text = gain.ToString("F1");
+
+                tb_ExposureTime.Value = ToTrackBarValue(exposure, tb_ExposureTime);
+                tb_Gain.Value = ToTrackBarValue(gain, tb_Gain);
+
+                chk_Trigger.Checked = hikCamera.GetTriggerMode();
+            }
+            finally
+            {
+                _syncingCameraUi = false;
+            }
+        }
+
         private void chk_Trigger_CheckedChanged(object sender, EventArgs e)
         {
-            var result = imageHelper.SetTriggerMode(chk_Trigger.Checked);
-            log.Fail(result);
+            if (_syncingCameraUi || hikCamera == null || !hikCamera.IsCameraOpen()) return;
+            var result = hikCamera.SetTriggerMode(chk_Trigger.Checked);
+            log.Result(result);
         }
 
         private void tb_ExposureTime_Scroll(object sender, EventArgs e)
         {
             this.tb_ExposureTime.Focus();
-            var result = imageHelper.SetExposureTime(tb_ExposureTime.Value);
+            if (hikCamera == null || !hikCamera.IsCameraOpen()) return;
+            var result = hikCamera.SetExposureTime(tb_ExposureTime.Value);
             if (result.IsSuccess)
             {
                 this.txt_ExposureTime.Text = tb_ExposureTime.Value.ToString();
@@ -372,7 +380,8 @@ namespace Measure.Halcon.Demo
         private void tb_Gain_Scroll(object sender, EventArgs e)
         {
             this.tb_Gain.Focus();
-            var result = imageHelper.SetGain(tb_Gain.Value);
+            if (hikCamera == null || !hikCamera.IsCameraOpen()) return;
+            var result = hikCamera.SetGain(tb_Gain.Value);
             if (result.IsSuccess)
             {
                 this.txt_Gain.Text = tb_Gain.Value.ToString();
